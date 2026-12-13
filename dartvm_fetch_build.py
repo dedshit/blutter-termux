@@ -4,6 +4,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from pathlib import Path
 
 # assume git and cmake (64 bits) command is in PATH
 GIT_CMD = "git"
@@ -217,6 +218,16 @@ def cmake_dart(info: DartLibInfo, target_dir: str):
     # Dart 3.11.0+ requires C++20 https://github.com/dart-lang/sdk/commit/3ebbaf08fb9236023b8f37bb9e9de85a9be8e281
     major, minor = map(int, info.version.split(".")[:2])
     cpp_std = "20" if (major, minor) >= (3, 11) else "17"
+
+    # Backport Dart's GCC build fix when zone.h lacks <cstddef>.
+    # https://github.com/dart-lang/sdk/commit/21bef8380e75b19e4875815577b9b23351f9b920
+    zone_header = Path(target_dir, "runtime", "vm", "zone.h")
+    zone_source = zone_header.read_text(encoding="utf-8")
+    if "alignof(std::max_align_t)" in zone_source and "#include <cstddef>" not in zone_source:
+        zone_header.write_text(
+            zone_source.replace("alignof(std::max_align_t)", "alignof(max_align_t)"),
+            encoding="utf-8",
+        )
 
     # On windows, need developer command prompt for x64 (can check with "cl" command)
     # create dartsdk/vx.y.z/CMakefile.list
